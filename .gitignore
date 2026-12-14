@@ -1,0 +1,19 @@
+.venv/
+.cache/
+out/
+uploads/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Audio stays local (songs, uploads, and samples in sfx_library/).
+*.mp3
+*.wav
+*.wave
+*.flac
+*.m4a
+*.aac
+*.ogg
+*.aif
+*.aiff

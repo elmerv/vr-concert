@@ -1,0 +1,1182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concert viewer</title>
+<style>
+  :root {
+    --bg: #f3efe6;
+    --card: #fffdf8;
+    --ink: #1c1c1c;
+    --muted: #5e584e;
+    --line: #e3dccf;
+    --soft: #efe8da;
+    --accent: #2f6fdb;
+    --playhead: #d62728;
+    --energy: #1c1c1c;
+    --fast: #e07a3d;
+    --slow: #2f6fdb;
+    --bass: #6b3fa0;
+    --mids: #2a9d6e;
+    --highs: #c49214;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.45 "Segoe UI", system-ui, sans-serif;
+  }
+  header, .layout { max-width: 1180px; margin: 0 auto; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    padding: 22px 20px 8px;
+  }
+  h1 { margin: 0; font-size: 28px; letter-spacing: -0.03em; }
+  h2 { margin: 0 0 10px; font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+  .lede { margin: 6px 0 0; color: var(--muted); max-width: 46em; }
+  button, .file-btn {
+    font: inherit;
+    color: var(--ink);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    cursor: pointer;
+  }
+  button:focus-visible, .file-btn:focus-within, input:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .header-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  #refresh, #analyze-open { min-height: 48px; padding: 0 16px; }
+  #analyze-open, .primary { background: var(--accent); border-color: var(--accent); color: white; font-weight: 700; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .analyze-wrap { max-width: 1180px; margin: 0 auto; padding: 12px 20px 0; }
+  #analyze-panel {
+    background: var(--card);
+    border: 2px solid var(--accent);
+    border-radius: 16px;
+    padding: 16px;
+  }
+  .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .panel-head h2 { margin: 0; color: var(--ink); }
+  #analyze-close { min-height: 40px; padding: 0 14px; }
+  .panel-note { margin: 6px 0 12px; color: var(--muted); }
+  .pickers { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 120px;
+    padding: 14px;
+    border: 2px dashed var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+    text-align: center;
+  }
+  .dropzone.over, body.dragging .dropzone { border-color: var(--accent); background: #e8f0fc; }
+  .path-box { display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+  .path-box label { font-weight: 650; }
+  .path-row { display: flex; gap: 8px; }
+  #analyze-path {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0 12px;
+    font: inherit;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: white;
+  }
+  #analyze-path-go { min-height: 48px; padding: 0 18px; }
+  .path-help { margin: 0; color: var(--muted); font-size: 14px; }
+  #job { margin-top: 14px; }
+  #job-stage { margin: 0 0 6px; font-weight: 650; }
+  #job-bar { width: 100%; height: 14px; accent-color: var(--accent); }
+  .job-row { display: flex; align-items: center; gap: 12px; margin-top: 6px; color: var(--muted); }
+  #job-cancel { min-height: 40px; padding: 0 14px; }
+  #job-log {
+    max-height: 180px;
+    overflow: auto;
+    margin: 6px 0 0;
+    padding: 8px;
+    background: var(--bg);
+    border-radius: 8px;
+    font: 12px/1.4 Consolas, monospace;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  #job-error {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #fbe9e7;
+    color: #8a1c12;
+    font-weight: 600;
+  }
+  #job-done { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: #e6f4ec; color: #1d5c3c; font-weight: 600; }
+  .relink-note { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+  .file-btn.disabled { opacity: 0.45; cursor: not-allowed; }
+  .layout {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 18px;
+    padding: 12px 20px 32px;
+    align-items: start;
+  }
+  aside, main {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 16px;
+  }
+  #song-list { display: flex; flex-direction: column; gap: 8px; max-height: calc(100vh - 180px); overflow: auto; }
+  .song {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 56px;
+    padding: 10px 12px;
+    text-align: left;
+  }
+  .song.selected { border-color: var(--accent); background: #e8f0fc; }
+  .song-name { font-weight: 650; word-break: break-word; }
+  .song-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+  .song-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .badge { color: #8a4b12; font-size: 12px; font-weight: 700; }
+  .empty { margin: 0; color: var(--muted); }
+  #song-title { font-size: 22px; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 12px; overflow-wrap: anywhere; }
+  .transport { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+  #play {
+    min-width: 132px;
+    min-height: 56px;
+    padding: 0 22px;
+    background: var(--ink);
+    color: white;
+    border-color: var(--ink);
+    font-size: 18px;
+    font-weight: 700;
+  }
+  #play:disabled { opacity: 0.4; cursor: not-allowed; }
+  .clock { margin: 0; font-size: 28px; font-variant-numeric: tabular-nums; font-weight: 650; }
+  .clock span.dim { color: var(--muted); font-weight: 500; }
+  .file-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 56px;
+    padding: 0 18px;
+    font-weight: 650;
+  }
+  .file-btn input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .status { min-height: 2.8em; margin: 12px 0; color: var(--muted); }
+  .meters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto auto;
+    grid-auto-flow: column;
+    gap: 8px 22px;
+    margin-bottom: 14px;
+  }
+  .meter { display: grid; grid-template-columns: 72px 1fr 48px; gap: 8px; align-items: center; min-height: 28px; }
+  .meter-name { font-weight: 650; }
+  .track { height: 18px; background: var(--soft); border-radius: 999px; overflow: hidden; }
+  .fill { display: block; height: 100%; width: 0; border-radius: inherit; }
+  .meter[data-curve="energy"] .fill { background: var(--energy); }
+  .meter[data-curve="fast"] .fill { background: var(--fast); }
+  .meter[data-curve="slow"] .fill { background: var(--slow); }
+  .meter[data-curve="bass"] .fill { background: var(--bass); }
+  .meter[data-curve="mids"] .fill { background: var(--mids); }
+  .meter[data-curve="highs"] .fill { background: var(--highs); }
+  .value { font-variant-numeric: tabular-nums; text-align: right; }
+  canvas {
+    width: 100%;
+    height: 440px;
+    display: block;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    cursor: ew-resize;
+    touch-action: none;
+    user-select: none;
+  }
+  fieldset {
+    margin: 12px 0 0;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  legend { padding: 0 6px; color: var(--muted); font-size: 13px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .curve {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--bg);
+    font-weight: 650;
+  }
+  .curve input { width: 20px; height: 20px; margin: 0; }
+  .swatch { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+  .hint { margin: 12px 0 0; color: var(--muted); }
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: 1fr; }
+    #song-list { max-height: 240px; }
+    .meters { grid-template-rows: none; grid-auto-flow: row; grid-template-columns: 1fr; }
+    .clock { font-size: 22px; }
+    .pickers { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Concert viewer</h1>
+    <p class="lede">Pick a song, press play, and watch the curves move with the music. To add a song, press Analyze new song.</p>
+  </div>
+  <div class="header-actions">
+    <button type="button" id="analyze-open" aria-expanded="false" aria-controls="analyze-panel">Analyze new song</button>
+    <button type="button" id="refresh">Refresh list</button>
+  </div>
+</header>
+<div class="analyze-wrap">
+  <section id="analyze-panel" aria-label="Analyze new song" hidden>
+    <div class="panel-head">
+      <h2>Analyze new song</h2>
+      <button type="button" id="analyze-close">Close</button>
+    </div>
+    <p class="panel-note">Pick an MP3 or WAV. The viewer runs analyze.py on it, saves the JSON and PNG in the out folder, then opens the song here with its curves and audio.</p>
+    <div class="pickers">
+      <div class="dropzone" id="dropzone">
+        <label class="file-btn primary" id="analyze-file-label">Choose a song file…
+          <input id="analyze-file" type="file" accept=".mp3,.wav,.wave,.flac,.ogg,.aif,.aiff,.m4a,.aac">
+        </label>
+        <span>or drag an MP3 or WAV here</span>
+      </div>
+      <div class="path-box">
+        <label for="analyze-path">Or paste the file's full path</label>
+        <div class="path-row">
+          <input id="analyze-path" type="text" spellcheck="false" autocomplete="off" placeholder="C:\Users\you\Downloads\song.mp3">
+          <button type="button" id="analyze-path-go" class="primary">Analyze</button>
+        </div>
+        <p class="path-help">Tip: in File Explorer, Shift + right-click the file and pick Copy as path. Using a path plays the song from where it already is; a chosen or dragged file is copied into the uploads folder first.</p>
+      </div>
+    </div>
+    <p id="ffmpeg-note" class="path-help" hidden></p>
+    <div id="job" hidden>
+      <p id="job-stage" aria-live="polite"></p>
+      <progress id="job-bar" max="1"></progress>
+      <div class="job-row">
+        <span id="job-time"></span>
+        <button type="button" id="job-cancel" hidden>Cancel</button>
+      </div>
+      <details>
+        <summary>Analyzer log</summary>
+        <pre id="job-log"></pre>
+      </details>
+    </div>
+    <p id="job-error" role="alert" hidden></p>
+    <p id="job-done" aria-live="polite" hidden></p>
+  </section>
+</div>
+<div class="layout">
+  <aside>
+    <h2>Song list</h2>
+    <div id="song-list" aria-label="Song list"><!--SONGS--></div>
+  </aside>
+  <main>
+    <h2 id="song-title">No song loaded</h2>
+    <div class="transport">
+      <button type="button" id="play" disabled>Play</button>
+      <p class="clock" aria-live="off"><span id="now">0:00</span> <span class="dim">/</span> <span id="total">0:00</span></p>
+      <label class="file-btn disabled" id="relink-label" title="Only changes which file plays for this song. It does not analyze anything.">Relink audio…
+        <input id="file" type="file" accept=".mp3,.wav,.flac,.m4a,.ogg,audio/*" disabled>
+      </label>
+    </div>
+    <p class="relink-note">Relink audio only swaps the sound file for the song you are viewing (for example, if you moved the MP3). It does not change the curves. For a new song, press <strong>Analyze new song</strong>.</p>
+    <p id="status" class="status">Choose a song from the list.</p>
+    <section aria-label="At the playhead">
+      <h2>At the playhead</h2>
+      <div class="meters" id="meters">
+        <div class="meter" data-curve="energy"><span class="meter-name">Energy</span><span class="track"><span class="fill"></span></span><span class="value">0.00</span></div>
+        <div class="meter" data-curve="fast"><span class="meter-name">Fast</span><span class="track"><span class="fill"></span></span><span class="value">0.00</span></div>
+        <div class="meter" data-curve="slow"><span class="meter-name">Slow</span><span class="track"><span class="fill"></span></span><span class="value">0.00</span></div>
+        <div class="meter" data-curve="bass"><span class="meter-name">Bass</span><span class="track"><span class="fill"></span></span><span class="value">0.00</span></div>
+        <div class="meter" data-curve="mids"><span class="meter-name">Mids</span><span class="track"><span class="fill"></span></span><span class="value">0.00</span></div>
+        <div class="meter" data-curve="highs"><span class="meter-name">Highs</span><span class="track"><span class="fill"></span></span><span class="value">0.00</span></div>
+      </div>
+    </section>
+    <canvas id="chart" width="900" height="440" aria-label="Chart of energy, fast, slow, bass, mids, and highs. Drag to jump in the song."></canvas>
+    <fieldset id="curve-toggles">
+      <legend>Curves</legend>
+      <label class="curve"><input type="checkbox" data-curve="energy" checked><span class="swatch" style="background:#1c1c1c"></span>Energy</label>
+      <label class="curve"><input type="checkbox" data-curve="fast" checked><span class="swatch" style="background:#e07a3d"></span>Fast</label>
+      <label class="curve"><input type="checkbox" data-curve="slow" checked><span class="swatch" style="background:#2f6fdb"></span>Slow</label>
+      <label class="curve"><input type="checkbox" data-curve="bass" checked><span class="swatch" style="background:#6b3fa0"></span>Bass</label>
+      <label class="curve"><input type="checkbox" data-curve="mids" checked><span class="swatch" style="background:#2a9d6e"></span>Mids</label>
+      <label class="curve"><input type="checkbox" data-curve="highs" checked><span class="swatch" style="background:#c49214"></span>Highs</label>
+    </fieldset>
+    <p class="hint">Energy rises when the song gets louder or busier. Fast hugs the hits. Slow is the longer tide. Bass, mids, and highs light up when those ranges play. Each curve runs from 0 to 1 for this song. Space plays and pauses. Drag the chart to jump.</p>
+  </main>
+</div>
+<script>
+(function () {
+  const CURVES = [
+    { key: "energy", label: "Energy", color: "#1c1c1c", width: 2.2 },
+    { key: "fast", label: "Fast", color: "#e07a3d", width: 1.6 },
+    { key: "slow", label: "Slow", color: "#2f6fdb", width: 1.8 },
+    { key: "bass", label: "Bass", color: "#6b3fa0", width: 1.6 },
+    { key: "mids", label: "Mids", color: "#2a9d6e", width: 1.6 },
+    { key: "highs", label: "Highs", color: "#c49214", width: 1.6 }
+  ];
+  const DRAW_ORDER = ["slow", "highs", "mids", "bass", "energy", "fast"];
+
+  const songList = document.getElementById("song-list");
+  const titleEl = document.getElementById("song-title");
+  const statusEl = document.getElementById("status");
+  const playBtn = document.getElementById("play");
+  const nowEl = document.getElementById("now");
+  const totalEl = document.getElementById("total");
+  const fileInput = document.getElementById("file");
+  const relinkLabel = document.getElementById("relink-label");
+  const canvas = document.getElementById("chart");
+  const audio = new Audio();
+  audio.preload = "auto";
+
+  const curveLayer = document.createElement("canvas");
+  let songs = [];
+  let currentId = "";
+  let song = null;
+  let meta = null;
+  let loadToken = 0;
+  let scrub = 0;
+  let dragging = false;
+  let curvesDirty = true;
+  let pickedUrl = "";
+  let pickedName = "";
+  let followAudio = false;
+  let mediaToken = 0;
+
+  function mmss(seconds) {
+    if (seconds == null || seconds === "") return "";
+    if (!Number.isFinite(seconds) || seconds < 0) return "0:00";
+    const total = Math.floor(seconds);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const secs = total % 60;
+    const clock = minutes + ":" + String(secs).padStart(2, "0");
+    return hours ? hours + ":" + String(minutes).padStart(2, "0") + ":" + String(secs).padStart(2, "0") : clock;
+  }
+
+  function setStatus(text) {
+    statusEl.textContent = text;
+    if (meta && meta.source_path) statusEl.title = meta.source_path;
+    else statusEl.removeAttribute("title");
+  }
+
+  function shortPath(path) {
+    if (!path || path.length < 78) return path || "";
+    return path.slice(0, 32) + "…" + path.slice(-40);
+  }
+
+  function curveOn(key) {
+    const input = document.querySelector('input[data-curve="' + key + '"]');
+    return !input || input.checked;
+  }
+
+  function duration() {
+    let value = 0;
+    if (song && Number.isFinite(song.duration)) value = Math.max(value, song.duration);
+    const times = song && song.frames && song.frames.t;
+    if (times && times.length) value = Math.max(value, times[times.length - 1]);
+    if (audio.hasAttribute("src") && Number.isFinite(audio.duration)) value = Math.max(value, audio.duration);
+    return value;
+  }
+
+  function valueAt(times, values, time) {
+    if (!times || !values || !times.length || values.length !== times.length) return 0;
+    if (time <= times[0]) return values[0];
+    const last = times.length - 1;
+    if (time >= times[last]) return values[last];
+    let lo = 0;
+    let hi = last;
+    while (hi - lo > 1) {
+      const mid = (lo + hi) >> 1;
+      if (times[mid] <= time) lo = mid;
+      else hi = mid;
+    }
+    const span = times[hi] - times[lo];
+    if (span <= 0) return values[lo];
+    const mix = (time - times[lo]) / span;
+    return values[lo] + (values[hi] - values[lo]) * mix;
+  }
+
+  function renderSongs(list) {
+    songList.replaceChildren();
+    if (!list.length) {
+      const note = document.createElement("p");
+      note.className = "empty";
+      note.textContent = "No songs yet. Press Analyze new song to add one.";
+      songList.appendChild(note);
+      return;
+    }
+    list.forEach(function (item) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "song";
+      button.dataset.id = item.id;
+      const name = document.createElement("span");
+      name.className = "song-name";
+      name.textContent = item.name || item.id;
+      const side = document.createElement("span");
+      side.className = "song-meta";
+      if (!item.audio_available) {
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = "No audio";
+        side.appendChild(badge);
+      }
+      const time = document.createElement("span");
+      time.className = "song-time";
+      time.textContent = mmss(item.duration_s);
+      side.appendChild(time);
+      button.append(name, side);
+      songList.appendChild(button);
+    });
+    markSelected(currentId);
+  }
+
+  function markSelected(id) {
+    songList.querySelectorAll(".song").forEach(function (button) {
+      const on = button.dataset.id === id;
+      button.classList.toggle("selected", on);
+      if (on) button.setAttribute("aria-current", "true");
+      else button.removeAttribute("aria-current");
+    });
+  }
+
+  let listSignature = "";
+  let loadedModified = null;
+
+  async function refresh(selectFirst) {
+    const response = await fetch("/api/songs", { cache: "no-store" });
+    if (!response.ok) throw new Error("Could not load the song list.");
+    const data = await response.json();
+    const next = data.songs || [];
+    const signature = JSON.stringify(next);
+    if (signature === listSignature && !selectFirst) return;
+    listSignature = signature;
+    songs = next;
+    const current = currentId && songs.find(function (item) { return item.id === currentId; });
+    renderSongs(songs);
+    if (current) {
+      markSelected(currentId);
+      if (loadedModified !== null && current.modified !== loadedModified && !jobBusy()) {
+        if (audio.paused) await selectSong(currentId);
+        else setStatus("This song was analyzed again. Pause, then click it in the list to load the new curves.");
+      }
+    } else if (selectFirst && songs[0]) {
+      await selectSong(songs[0].id);
+    }
+  }
+
+  function quietRefresh() {
+    if (document.visibilityState !== "visible") return;
+    refresh(false).catch(function () { /* the next poll tries again */ });
+  }
+  setInterval(quietRefresh, 4000);
+  window.addEventListener("focus", quietRefresh);
+  document.addEventListener("visibilitychange", quietRefresh);
+
+  async function selectSong(id) {
+    const token = ++loadToken;
+    const entry = songs.find(function (item) { return item.id === id; }) || {
+      id: id, name: id, audio_available: false, audio_name: "", source_path: "", duration_s: null
+    };
+    currentId = id;
+    loadedModified = entry.modified != null ? entry.modified : null;
+    markSelected(id);
+    titleEl.textContent = entry.name || id;
+    setStatus("Loading curves…");
+    stopAudio();
+    const response = await fetch("/api/songs/" + encodeURIComponent(id));
+    if (token !== loadToken) return;
+    if (!response.ok) throw new Error("Could not load " + (entry.name || id) + ".");
+    const data = await response.json();
+    if (token !== loadToken) return;
+    applySong(data, entry);
+  }
+
+  function applySong(data, entry) {
+    const frames = data && data.frames;
+    const source = data && data.source;
+    if (!frames || !Array.isArray(frames.t)) {
+      song = null;
+      curvesDirty = true;
+      setRelinkEnabled(false);
+      setStatus("This JSON has no time axis (frames.t).");
+      return;
+    }
+    const missing = CURVES.filter(function (curve) {
+      return !Array.isArray(frames[curve.key]) || frames[curve.key].length !== frames.t.length;
+    }).map(function (curve) { return curve.key; });
+    song = {
+      duration: source && Number.isFinite(source.duration_s) ? source.duration_s : frames.t[frames.t.length - 1],
+      fps: frames.fps,
+      frames: {
+        t: frames.t,
+        energy: frames.energy,
+        fast: frames.fast,
+        slow: frames.slow,
+        bass: frames.bass,
+        mids: frames.mids,
+        highs: frames.highs
+      }
+    };
+    meta = entry;
+    if (source && typeof source.path === "string") meta.source_path = source.path;
+    scrub = 0;
+    followAudio = false;
+    curvesDirty = true;
+    const count = frames.t.length.toLocaleString();
+    const fps = frames.fps != null ? frames.fps + " fps" : "the analysis rate";
+    let audioNote;
+    setRelinkEnabled(true);
+    if (entry.audio_available) {
+      attachAudio("/api/audio/" + encodeURIComponent(entry.id));
+      audioNote = "Audio ready: " + (entry.audio_name || "the file in the analysis") + ". Press Play.";
+    } else if (meta.source_path) {
+      playBtn.disabled = true;
+      audioNote = "The song file is no longer at " + shortPath(meta.source_path) + ". Press Relink audio and pick it. You can still drag the chart.";
+    } else {
+      playBtn.disabled = true;
+      audioNote = "This analysis has no audio path. Press Relink audio and pick the MP3 or WAV. You can still drag the chart.";
+    }
+    let warn = "";
+    if (missing.length) warn = " Missing or uneven curves: " + missing.join(", ") + ".";
+    setStatus(count + " frames at " + fps + ". " + audioNote + warn);
+    updateReadout();
+  }
+
+  function stopAudio() {
+    mediaToken += 1;
+    followAudio = false;
+    audio.onerror = null;
+    audio.pause();
+    if (pickedUrl) URL.revokeObjectURL(pickedUrl);
+    pickedUrl = "";
+    pickedName = "";
+    fileInput.value = "";
+    audio.removeAttribute("src");
+    audio.load();
+    playBtn.textContent = "Play";
+    playBtn.setAttribute("aria-pressed", "false");
+    playBtn.disabled = true;
+  }
+
+  function attachAudio(url) {
+    const token = ++mediaToken;
+    const expected = new URL(url, window.location.href).href;
+    audio.onerror = function () {
+      if (token !== mediaToken) return;
+      if (audio.currentSrc && audio.currentSrc !== expected) return;
+      playBtn.disabled = true;
+      followAudio = false;
+      setStatus("That audio could not be played. Press Relink audio and pick the MP3 or WAV. You can still drag the chart.");
+    };
+    audio.src = url;
+    followAudio = true;
+    playBtn.disabled = false;
+  }
+
+  function setRelinkEnabled(on) {
+    fileInput.disabled = !on;
+    relinkLabel.classList.toggle("disabled", !on);
+  }
+
+  function baseName(name) {
+    return String(name || "").replace(/\.[^.]+$/, "").toLowerCase();
+  }
+
+  fileInput.addEventListener("change", function () {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file || !song) return;
+    if (pickedUrl) URL.revokeObjectURL(pickedUrl);
+    pickedUrl = URL.createObjectURL(file);
+    pickedName = file.name;
+    scrub = 0;
+    attachAudio(pickedUrl);
+    const songName = (meta && meta.name) || currentId;
+    if (baseName(file.name) !== baseName(songName)) {
+      setStatus("Playing " + file.name + " with the curves of " + songName + ". These curves were not made from this file. To get its own curves, press Analyze new song.");
+    } else {
+      setStatus("Playing " + file.name + " from your computer. Press Play.");
+    }
+    updateReadout();
+  });
+
+  playBtn.addEventListener("click", function () {
+    togglePlay();
+  });
+
+  async function togglePlay() {
+    if (!audio.hasAttribute("src")) {
+      setStatus(song ? "No audio for this song yet. Press Relink audio. You can still drag the chart to look at the curves." : "Pick a song from the list, or press Analyze new song.");
+      return;
+    }
+    try {
+      if (audio.paused) await audio.play();
+      else audio.pause();
+    } catch (err) {
+      setStatus("The browser could not play that audio. Press Relink audio and pick the MP3 or WAV.");
+    }
+    updateReadout();
+  }
+
+  audio.addEventListener("play", updateReadout);
+  audio.addEventListener("pause", updateReadout);
+  audio.addEventListener("ended", updateReadout);
+  audio.addEventListener("loadedmetadata", function () {
+    if (audio.hasAttribute("src")) playBtn.disabled = false;
+    if (scrub > 0 && audio.hasAttribute("src")) {
+      try { audio.currentTime = scrub; } catch (err) { /* still not seekable */ }
+    }
+    followAudio = audio.hasAttribute("src");
+    curvesDirty = true;
+    updateReadout();
+  });
+
+  document.getElementById("curve-toggles").addEventListener("change", function () {
+    curvesDirty = true;
+  });
+
+  songList.addEventListener("click", function (ev) {
+    const target = ev.target;
+    if (!target || !target.closest) return;
+    const button = target.closest(".song");
+    if (!button || !button.dataset.id) return;
+    selectSong(button.dataset.id).catch(function (err) { setStatus(err.message || "Could not load that song."); });
+  });
+
+  document.getElementById("refresh").addEventListener("click", function () {
+    listSignature = "";
+    refresh(false).catch(function (err) { setStatus(err.message || "Could not refresh the list."); });
+  });
+
+  const SONG_TYPES = [".mp3", ".wav", ".wave", ".flac", ".ogg", ".aif", ".aiff", ".m4a", ".aac"];
+  const panel = document.getElementById("analyze-panel");
+  const openBtn = document.getElementById("analyze-open");
+  const analyzeFile = document.getElementById("analyze-file");
+  const analyzeFileLabel = document.getElementById("analyze-file-label");
+  const pathInput = document.getElementById("analyze-path");
+  const pathGo = document.getElementById("analyze-path-go");
+  const dropzone = document.getElementById("dropzone");
+  const jobBox = document.getElementById("job");
+  const jobStage = document.getElementById("job-stage");
+  const jobBar = document.getElementById("job-bar");
+  const jobTime = document.getElementById("job-time");
+  const jobLog = document.getElementById("job-log");
+  const jobCancel = document.getElementById("job-cancel");
+  const jobError = document.getElementById("job-error");
+  const jobDone = document.getElementById("job-done");
+  const ffmpegNote = document.getElementById("ffmpeg-note");
+  let jobId = "";
+  let jobPhase = "idle";
+  let jobPoll = 0;
+
+  function jobBusy() {
+    return jobPhase === "uploading" || jobPhase === "running";
+  }
+
+  function openPanel() {
+    panel.hidden = false;
+    openBtn.setAttribute("aria-expanded", "true");
+  }
+
+  function closePanel() {
+    panel.hidden = true;
+    openBtn.setAttribute("aria-expanded", "false");
+  }
+
+  function setBusy(phase) {
+    jobPhase = phase;
+    const busy = jobBusy();
+    analyzeFile.disabled = busy;
+    analyzeFileLabel.classList.toggle("disabled", busy);
+    pathGo.disabled = busy;
+    pathInput.disabled = busy;
+    openBtn.textContent = busy ? "Analyzing…" : "Analyze new song";
+  }
+
+  function showError(text) {
+    jobError.textContent = text;
+    jobError.hidden = !text;
+  }
+
+  function clearMessages() {
+    showError("");
+    jobDone.hidden = true;
+    jobDone.textContent = "";
+  }
+
+  function isSongName(name) {
+    const lower = String(name || "").toLowerCase();
+    return SONG_TYPES.some(function (ext) { return lower.endsWith(ext); });
+  }
+
+  function startUpload(file) {
+    openPanel();
+    if (jobBusy()) { showError("A song is still being analyzed. Wait for it, or press Cancel."); return; }
+    clearMessages();
+    if (!file || !isSongName(file.name)) {
+      showError((file ? file.name : "That") + " is not a song file. Pick an MP3 or WAV (FLAC, OGG, AIFF, and M4A also work).");
+      return;
+    }
+    setBusy("uploading");
+    jobBox.hidden = false;
+    jobCancel.hidden = true;
+    jobLog.textContent = "";
+    jobTime.textContent = "";
+    jobStage.textContent = "Copying " + file.name + " to the analyzer…";
+    jobBar.value = 0;
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/analyze/upload?name=" + encodeURIComponent(file.name));
+    xhr.setRequestHeader("Content-Type", "application/octet-stream");
+    xhr.upload.onprogress = function (ev) {
+      if (!ev.lengthComputable) return;
+      jobBar.value = ev.loaded / ev.total;
+      jobStage.textContent = "Copying " + file.name + " to the analyzer… " + Math.round((ev.loaded / ev.total) * 100) + "%";
+    };
+    xhr.onload = function () {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText || "{}"); } catch (err) { data = {}; }
+      if (xhr.status === 202 && data.job) trackJob(data.job);
+      else failStart(data.error || "The viewer would not take that file (error " + xhr.status + ").");
+    };
+    xhr.onerror = function () {
+      failStart("Could not send the file. Is the cmd window running the viewer still open?");
+    };
+    xhr.send(file);
+  }
+
+  async function startPath() {
+    openPanel();
+    if (jobBusy()) return;
+    clearMessages();
+    const text = pathInput.value.trim();
+    if (!text) { showError("Paste the full path of an MP3 or WAV first."); pathInput.focus(); return; }
+    setBusy("uploading");
+    jobBox.hidden = false;
+    jobCancel.hidden = true;
+    jobLog.textContent = "";
+    jobTime.textContent = "";
+    jobStage.textContent = "Checking the path…";
+    jobBar.removeAttribute("value");
+    try {
+      const response = await fetch("/api/analyze/path", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: text })
+      });
+      const data = await response.json().catch(function () { return {}; });
+      if (response.status === 202 && data.job) trackJob(data.job);
+      else failStart(data.error || "The viewer would not take that path (error " + response.status + ").");
+    } catch (err) {
+      failStart("Could not reach the viewer. Is the cmd window running it still open?");
+    }
+  }
+
+  function failStart(message) {
+    setBusy("idle");
+    jobBox.hidden = true;
+    showError(message);
+  }
+
+  function trackJob(job) {
+    jobId = job.id;
+    setBusy("running");
+    renderJob(job);
+    clearTimeout(jobPoll);
+    jobPoll = setTimeout(pollJob, 700);
+  }
+
+  async function pollJob() {
+    if (!jobId) return;
+    let job = null;
+    try {
+      const response = await fetch("/api/jobs/" + encodeURIComponent(jobId), { cache: "no-store" });
+      if (response.ok) job = (await response.json()).job;
+    } catch (err) { /* server busy or gone; try again */ }
+    if (!job) {
+      jobStage.textContent = "Waiting for the viewer… (is its cmd window still open?)";
+      jobPoll = setTimeout(pollJob, 2000);
+      return;
+    }
+    renderJob(job);
+    if (job.state === "running") {
+      jobPoll = setTimeout(pollJob, 700);
+      return;
+    }
+    jobId = "";
+    setBusy("idle");
+    jobCancel.hidden = true;
+    jobBar.value = job.state === "done" ? 1 : 0;
+    if (job.state === "done") await finishJob(job);
+    else if (job.state === "cancelled") showError("Cancelled. Nothing new was added.");
+    else showError(job.error || "The analyzer stopped with an error. Open Analyzer log for details.");
+  }
+
+  function renderJob(job) {
+    jobBox.hidden = false;
+    jobStage.textContent = job.state === "running" ? job.stage + "…" : job.stage;
+    if (job.state === "running") jobBar.removeAttribute("value");
+    jobTime.textContent = job.audio_name + " · " + mmss(job.elapsed_s) + " elapsed";
+    jobCancel.hidden = job.state !== "running";
+    const atBottom = jobLog.scrollTop + jobLog.clientHeight >= jobLog.scrollHeight - 4;
+    jobLog.textContent = (job.log || []).join("\n");
+    if (atBottom) jobLog.scrollTop = jobLog.scrollHeight;
+  }
+
+  async function finishJob(job) {
+    listSignature = "";
+    try {
+      await refresh(false);
+      await selectSong(job.song_id);
+    } catch (err) {
+      showError("The analysis finished, but the song could not be opened: " + (err.message || err));
+      return;
+    }
+    const name = job.song_id.replace(/\.json$/i, "");
+    jobDone.textContent = "Done in " + mmss(job.elapsed_s) + ". " + name + " is now selected below. Press Play.";
+    jobDone.hidden = false;
+    analyzeFile.value = "";
+  }
+
+  openBtn.addEventListener("click", function () {
+    if (panel.hidden) openPanel();
+    else if (!jobBusy()) closePanel();
+  });
+  document.getElementById("analyze-close").addEventListener("click", closePanel);
+  analyzeFile.addEventListener("change", function () {
+    const file = analyzeFile.files && analyzeFile.files[0];
+    if (file) startUpload(file);
+  });
+  pathGo.addEventListener("click", startPath);
+  pathInput.addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter") { ev.preventDefault(); startPath(); }
+  });
+  jobCancel.addEventListener("click", async function () {
+    if (!jobId) return;
+    jobCancel.disabled = true;
+    try {
+      await fetch("/api/jobs/" + encodeURIComponent(jobId) + "/cancel", { method: "POST" });
+    } catch (err) { /* the poll reports what happened */ }
+    jobCancel.disabled = false;
+  });
+
+  let dragDepth = 0;
+  function hasFiles(ev) {
+    return ev.dataTransfer && Array.prototype.indexOf.call(ev.dataTransfer.types || [], "Files") !== -1;
+  }
+  window.addEventListener("dragenter", function (ev) {
+    if (!hasFiles(ev)) return;
+    dragDepth += 1;
+    document.body.classList.add("dragging");
+    openPanel();
+  });
+  window.addEventListener("dragleave", function (ev) {
+    if (!hasFiles(ev)) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (!dragDepth) document.body.classList.remove("dragging");
+  });
+  window.addEventListener("dragover", function (ev) {
+    if (!hasFiles(ev)) return;
+    ev.preventDefault();
+    ev.dataTransfer.dropEffect = "copy";
+  });
+  window.addEventListener("drop", function (ev) {
+    if (!hasFiles(ev)) return;
+    ev.preventDefault();
+    dragDepth = 0;
+    document.body.classList.remove("dragging");
+    const file = ev.dataTransfer.files && ev.dataTransfer.files[0];
+    if (file) startUpload(file);
+  });
+
+  fetch("/api/info", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (info) {
+    if (!info.ffmpeg) {
+      ffmpegNote.textContent = "FFmpeg was not found on this PC. WAV and most MP3 files still work. If an MP3 or M4A fails, install FFmpeg (in cmd: winget install Gyan.FFmpeg), then restart the viewer.";
+      ffmpegNote.hidden = false;
+    }
+  }).catch(function () { /* optional hint */ });
+
+  fetch("/api/jobs/current", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (data) {
+    if (data.job && data.job.state === "running") {
+      openPanel();
+      trackJob(data.job);
+    }
+  }).catch(function () { /* nothing to resume */ });
+
+  document.addEventListener("keydown", function (ev) {
+    const tag = document.activeElement && document.activeElement.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA") return;
+    if (ev.code === "Space" && tag !== "BUTTON" && tag !== "A") {
+      ev.preventDefault();
+      togglePlay();
+    } else if (ev.code === "ArrowLeft" || ev.code === "ArrowRight") {
+      if (tag === "BUTTON") return;
+      ev.preventDefault();
+      const step = ev.code === "ArrowLeft" ? -5 : 5;
+      seek(scrub + step);
+    }
+  });
+
+  canvas.addEventListener("pointerdown", function (ev) {
+    if (ev.button !== 0) return;
+    dragging = true;
+    canvas.setPointerCapture(ev.pointerId);
+    seek(timeFromEvent(ev));
+    ev.preventDefault();
+  });
+  canvas.addEventListener("pointermove", function (ev) {
+    if (!dragging) return;
+    seek(timeFromEvent(ev));
+  });
+  function endDrag(ev) {
+    if (!dragging) return;
+    dragging = false;
+    seek(timeFromEvent(ev));
+  }
+  canvas.addEventListener("pointerup", endDrag);
+  canvas.addEventListener("pointercancel", function () { dragging = false; });
+
+  function timeFromEvent(ev) {
+    const box = layout();
+    const rect = canvas.getBoundingClientRect();
+    const x = ev.clientX - rect.left;
+    const span = box.width || 1;
+    const unit = (x - box.left) / span;
+    return Math.min(1, Math.max(0, unit)) * (duration() || 0);
+  }
+
+  function seek(time) {
+    const limit = duration();
+    if (limit > 0) time = Math.min(Math.max(time, 0), limit);
+    else time = Math.max(0, time);
+    scrub = time;
+    followAudio = false;
+    if (audio.hasAttribute("src")) {
+      try {
+        audio.currentTime = time;
+        followAudio = true;
+      } catch (err) { /* metadata not ready yet; the chart still moves */ }
+    }
+    paint();
+    updateReadout();
+  }
+
+  function layout() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const left = 48;
+    const right = 12;
+    const top = 14;
+    const bottom = 32;
+    return {
+      rect: rect,
+      dpr: dpr,
+      left: left,
+      top: top,
+      width: Math.max(1, rect.width - left - right),
+      height: Math.max(1, rect.height - top - bottom),
+      bottom: rect.height - bottom,
+      right: rect.width - right
+    };
+  }
+
+  function paint() {
+    const box = layout();
+    if (box.rect.width < 2 || box.rect.height < 2) return;
+    const width = Math.max(1, Math.round(box.rect.width * box.dpr));
+    const height = Math.max(1, Math.round(box.rect.height * box.dpr));
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+      curvesDirty = true;
+    }
+    if (curvesDirty) redrawCurves(box);
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(curveLayer, 0, 0);
+    ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
+    if (song) drawPlayhead(ctx, box);
+  }
+
+  function redrawCurves(box) {
+    if (curveLayer.width !== canvas.width || curveLayer.height !== canvas.height) {
+      curveLayer.width = canvas.width;
+      curveLayer.height = canvas.height;
+    }
+    const ctx = curveLayer.getContext("2d");
+    ctx.setTransform(box.dpr, 0, 0, box.dpr, 0, 0);
+    ctx.clearRect(0, 0, box.rect.width, box.rect.height);
+    ctx.fillStyle = "#fffdf8";
+    ctx.fillRect(0, 0, box.rect.width, box.rect.height);
+    drawGrid(ctx, box);
+    if (song) drawSeries(ctx, box);
+    curvesDirty = false;
+  }
+
+  function yAt(value, box) {
+    return box.bottom - value * box.height;
+  }
+
+  function xAt(time, box) {
+    const limit = duration();
+    if (limit <= 0) return box.left;
+    return box.left + (Math.min(Math.max(time, 0), limit) / limit) * box.width;
+  }
+
+  function drawGrid(ctx, box) {
+    ctx.save();
+    ctx.font = "12px Segoe UI, sans-serif";
+    ctx.fillStyle = "#5e584e";
+    ctx.strokeStyle = "#efe8da";
+    ctx.lineWidth = 1;
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "right";
+    [0, 0.5, 1].forEach(function (mark) {
+      const y = yAt(mark, box);
+      ctx.beginPath();
+      ctx.moveTo(box.left, y);
+      ctx.lineTo(box.right, y);
+      ctx.stroke();
+      ctx.fillText(mark === 0.5 ? "0.5" : String(mark), box.left - 8, y);
+    });
+    const limit = duration();
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    if (limit > 0) {
+      const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800];
+      let step = steps[steps.length - 1];
+      for (let i = 0; i < steps.length; i++) {
+        if ((steps[i] / limit) * box.width >= 72) { step = steps[i]; break; }
+      }
+      for (let t = 0; t <= limit + 0.001; t += step) {
+        const x = xAt(t, box);
+        ctx.beginPath();
+        ctx.moveTo(x, box.top);
+        ctx.lineTo(x, box.bottom);
+        ctx.stroke();
+        const label = mmss(t);
+        const labelWidth = ctx.measureText(label).width;
+        let left = x - labelWidth / 2;
+        if (left < 2) left = 2;
+        if (left + labelWidth > box.rect.width - 2) left = box.rect.width - 2 - labelWidth;
+        ctx.fillText(label, left, box.bottom + 8);
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawSeries(ctx, box) {
+    const times = song.frames.t;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(box.left, box.top, box.width, box.height);
+    ctx.clip();
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    DRAW_ORDER.forEach(function (key) {
+      if (!curveOn(key)) return;
+      const values = song.frames[key];
+      if (!Array.isArray(values)) return;
+      const style = CURVES.find(function (curve) { return curve.key === key; });
+      const count = Math.min(times.length, values.length);
+      if (!count) return;
+      ctx.beginPath();
+      ctx.strokeStyle = style.color;
+      ctx.lineWidth = style.width;
+      for (let i = 0; i < count; i++) {
+        const x = xAt(times[i], box);
+        const y = yAt(values[i], box);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    });
+    ctx.restore();
+  }
+
+  function drawPlayhead(ctx, box) {
+    const time = scrub;
+    const x = xAt(time, box);
+    ctx.save();
+    ctx.beginPath();
+    ctx.strokeStyle = "#d62728";
+    ctx.lineWidth = 2;
+    ctx.moveTo(x, box.top);
+    ctx.lineTo(x, box.bottom);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function updateReadout() {
+    nowEl.textContent = mmss(scrub);
+    totalEl.textContent = mmss(duration());
+    const playing = audio.hasAttribute("src") && !audio.paused && !audio.ended;
+    playBtn.textContent = playing ? "Pause" : "Play";
+    playBtn.setAttribute("aria-pressed", playing ? "true" : "false");
+    const times = song && song.frames ? song.frames.t : null;
+    CURVES.forEach(function (curve) {
+      const row = document.querySelector('.meter[data-curve="' + curve.key + '"]');
+      if (!row) return;
+      const value = times ? valueAt(times, song.frames[curve.key], scrub) : 0;
+      const shown = Number.isFinite(value) ? value : 0;
+      row.querySelector(".value").textContent = shown.toFixed(2);
+      const width = Math.max(0, Math.min(100, shown * 100));
+      row.querySelector(".fill").style.width = width + "%";
+    });
+  }
+
+  function tick() {
+    if (!dragging && followAudio && audio.hasAttribute("src") && !audio.seeking && Number.isFinite(audio.currentTime)) {
+      scrub = audio.currentTime;
+    }
+    paint();
+    updateReadout();
+    requestAnimationFrame(tick);
+  }
+
+  if (window.ResizeObserver) new ResizeObserver(function () { curvesDirty = true; }).observe(canvas);
+  window.addEventListener("resize", function () { curvesDirty = true; });
+
+  refresh(true).then(function () {
+    document.body.dataset.ready = "1";
+  }).catch(function (err) {
+    setStatus(err.message || "Could not load the song list.");
+  });
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>

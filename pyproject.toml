@@ -1,0 +1,30 @@
+[project]
+name = "concert-analysis"
+version = "0.1.0"
+description = "Offline music analysis for Project Concert (Phase 1)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "librosa>=0.10.2",
+    "soundfile>=0.12",
+    "pyyaml>=6.0",
+    "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+stems = ["demucs>=4.0"]
+structure = ["allin1"]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["concert"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

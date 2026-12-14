@@ -1,0 +1,8 @@
+templates:
+  airhorn: {file: sfx_library/airhorn.wav, source: other, threshold: 0.6, visual: confetti_burst}
+  scratch: {file: sfx_library/scratch.wav, source: other, threshold: 0.6, visual: leaves_glitch}
+rules:
+  riser:  {enabled: true, min_s: 2.0, max_s: 8.0, visual: light_gathers_in}
+  impact: {enabled: true, bass_spike: 0.5, visual: canopy_shockwave}
+  sweep:  {enabled: true, sweep_delta: 0.4, visual: leaf_ripple}
+  chant:  {enabled: true, requires_stems: true, visual: crowd_jump}

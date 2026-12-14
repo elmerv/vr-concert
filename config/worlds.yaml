@@ -1,0 +1,14 @@
+temperature: 0.15
+features: [tempo, energy_mean, brightness_mean, beat_strength, bass_ratio, onset_density, mode]
+worlds:
+  festival:    {target: {tempo: 0.65, energy_mean: 0.85, brightness_mean: 0.70, beat_strength: 0.80, bass_ratio: 0.45, onset_density: 0.75, mode: 1.0}, weights: {energy_mean: 3, tempo: 2, beat_strength: 2, brightness_mean: 1, mode: 0.5}, answers: {dancing: 0.3, friend: 0.2}}
+  groovy:      {target: {tempo: 0.45, energy_mean: 0.60, beat_strength: 0.90, bass_ratio: 0.65, onset_density: 0.55}, weights: {beat_strength: 3, bass_ratio: 2.5, tempo: 2, energy_mean: 1}, answers: {dancing: 0.4}}
+  dreamy:      {target: {tempo: 0.30, energy_mean: 0.30, brightness_mean: 0.70, beat_strength: 0.30, mode: 1.0}, weights: {energy_mean: 2.5, beat_strength: 2, brightness_mean: 1.5, mode: 1}, answers: {no_one: 0.2, memory: 0.1}}
+  golden_hour: {target: {tempo: 0.35, energy_mean: 0.40, brightness_mean: 0.50, mode: 1.0}, weights: {energy_mean: 2, mode: 1.5, tempo: 1}, answers: {someone_i_love: 0.5}}
+  rooftop:     {target: {tempo: 0.35, energy_mean: 0.35, brightness_mean: 0.35, beat_strength: 0.65}, weights: {brightness_mean: 2, beat_strength: 2, energy_mean: 1.5}, answers: {no_one: 0.2, friend: 0.1}}
+  rain_storm:  {target: {energy_mean: 0.35, brightness_mean: 0.35, mode: 0.0}, weights: {mode: 2, brightness_mean: 1.5, energy_mean: 0.5}, answers: {heartbreak: 0.5, memory: 0.2}}
+secret:
+  enabled: true
+  chance: 0.01
+  combos:
+    - {energy_mean_lt: 0.25, answer: dancing}
