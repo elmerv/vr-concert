@@ -7,7 +7,7 @@ This guide connects Cursor to the Unreal Editor so you can type "add a point lig
 | What | Value |
 | --- | --- |
 | Engine | Unreal Engine 5.8.4 (`Z:\Apps\Epic Games\UE_5.8`) |
-| Project | `C:\Users\vasqu\OneDrive\Documents\Unreal Projects\VirtualConcert\VirtualConcert.uproject` |
+| Project | `Z:\VirtualConcert\VirtualConcert.uproject` |
 | MCP server | Epic's built-in **Unreal MCP** plugin (`ModelContextProtocol`, experimental) plus the **EditorToolset** plugin |
 | Address | `http://localhost:8000/mcp` |
 | Cursor config | `C:\Users\vasqu\.cursor\mcp.json` |
@@ -60,7 +60,7 @@ The server only listens on `localhost` and rejects browser requests from other w
 The setup is done. You only need to restart the editor and Cursor.
 
 1. In Unreal, **File > Save All**, then close the editor.
-2. Open `VirtualConcert.uproject` again. If it asks to enable or rebuild plugins, click **Yes**.
+2. Double-click `Z:\VirtualConcert\VirtualConcert.uproject`. If it asks to enable or rebuild plugins, click **Yes**. The first open from this folder rebuilds shaders and caches, so it can take a few minutes.
 3. Check that the server started. Open **Window > Output Log** and type `MCP` in its search box. You should see:
    `Starting MCP server on port 8000`
    - If it did not start, type this in the editor's console (the `Cmd` box at the bottom) and press Enter: `ModelContextProtocol.StartServer`
@@ -126,7 +126,7 @@ Open the Blueprint and compare it to the guide. Set the Sound and the Song Curve
 - **Commit before you experiment.** The project now uses git, with Git LFS for `.uasset` and `.umap` files. Before a session, run this in cmd:
 
   ```
-  cd /d "C:\Users\vasqu\OneDrive\Documents\Unreal Projects\VirtualConcert"
+  cd /d Z:\VirtualConcert
   git add -A
   git commit -m "before MCP session"
   ```
