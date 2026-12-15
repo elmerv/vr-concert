@@ -34,6 +34,8 @@ python analyze.py path\to\folder
 python tools\plot.py out\song.json --show
 ```
 
+To use the curves in Unreal, export a Curve Table CSV with `python tools\export_unreal.py out\song.json` (or `--all`) and follow [docs/unreal.md](docs/unreal.md).
+
 `--answer` is `friend`, `memory`, `dancing`, `heartbreak`, `someone_i_love`, or `no_one`. It is stored on the summary. World scoring, which uses it, is not in this build.
 
 `--stems` and `--structure` are accepted. Stem separation and beat tracking are not wired up yet, so those flags log a warning and the run continues on the mix with empty structure lists.
