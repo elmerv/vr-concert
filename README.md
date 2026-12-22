@@ -42,6 +42,16 @@ To use the curves in Unreal, export a Curve Table CSV with `python tools\export_
 
 Features are cached in `.cache/` by a hash of the file bytes and the feature settings. Pass `--no-cache` to recompute.
 
+## Offline
+
+The analyzer and viewer need no internet once installed: no models are downloaded and the viewer page loads nothing from outside sites. The viewer analyzes new songs with `.venv\Scripts\python.exe` even when it was started with another Python. To check, with the network still on:
+
+```powershell
+python tools\offline_check.py "uploads\some song.mp3"
+```
+
+It analyzes the song and starts a second viewer with every non-local connection blocked, and prints `PASS` if nothing tried to reach the internet. The optional `stems` extra (Demucs) downloads its model on first use, so run it once online before going offline if you install it.
+
 ## What to check
 
 Open the PNG next to the JSON (or pass `--show` to `tools/plot.py`).

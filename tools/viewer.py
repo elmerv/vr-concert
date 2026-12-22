@@ -5,7 +5,8 @@ Serves the JSON files in ``out/`` and, when ``source.path`` still points at a
 file on disk, streams that WAV or MP3. The page is ``tools/viewer.html``.
 
 "Analyze new song" in the page runs ``analyze.py`` in a child process with
-this same Python, writing to ``out/``. Files picked or dropped in the browser
+the project's ``.venv`` Python (or this same Python when there is no .venv),
+writing to ``out/``. Files picked or dropped in the browser
 are copied to ``uploads/`` first, because the browser does not reveal where
 they live on disk.
 
@@ -40,6 +41,10 @@ ROOT = Path(__file__).resolve().parents[1]
 OUT_DIR = ROOT / "out"
 UPLOAD_DIR = ROOT / "uploads"
 ANALYZE_PY = ROOT / "analyze.py"
+# The viewer itself only needs the standard library, so it is often started
+# with a system Python that lacks librosa; installing it there needs the internet.
+_VENV_PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+ANALYZER_PYTHON = str(_VENV_PYTHON) if _VENV_PYTHON.is_file() else sys.executable
 HTML_PATH = Path(__file__).resolve().parent / "viewer.html"
 
 # Same list as analyze.AUDIO_SUFFIXES; importing analyze would pull in librosa.
@@ -406,7 +411,7 @@ def cancel_all() -> None:
 
 
 def _run_job(job: AnalysisJob) -> None:
-    command = [sys.executable, "-u", str(ANALYZE_PY), str(job.audio), "--out", str(OUT_DIR)]
+    command = [ANALYZER_PYTHON, "-u", str(ANALYZE_PY), str(job.audio), "--out", str(OUT_DIR)]
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
     log.info("Analyzing %s", job.audio)
     try:
@@ -913,6 +918,7 @@ def serve(port: int = 8765, *, open_browser: bool = True) -> int:
         )
     if shutil.which("ffmpeg") is None:
         log.info("FFmpeg was not found on PATH. WAV works; some MP3 and all M4A files need FFmpeg.")
+    log.info("New songs are analyzed with %s", ANALYZER_PYTHON)
     log.info("Open %s", url)
     log.info("Press Ctrl+C to stop.")
     if open_browser:
