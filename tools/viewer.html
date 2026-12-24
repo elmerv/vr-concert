@@ -184,6 +184,23 @@
     clip: rect(0 0 0 0);
   }
   .status { min-height: 2.8em; margin: 12px 0; color: var(--muted); }
+  #unreal {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+    margin: 0 0 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--bg);
+  }
+  #unreal.busy { border-color: var(--accent); }
+  #unreal.error { border-color: #c0392b; background: #fbe9e7; }
+  #unreal-text { flex: 1; min-width: 16em; margin: 0; }
+  #unreal-song { font-weight: 700; }
+  #unreal-note { display: block; color: var(--muted); font-size: 14px; }
+  #unreal-use { min-height: 44px; padding: 0 16px; }
   .meters {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -303,6 +320,11 @@
     <div id="song-list" aria-label="Song list"><!--SONGS--></div>
   </aside>
   <main>
+    <section id="unreal" aria-label="Song for Unreal" aria-live="polite">
+      <p id="unreal-text">Unreal: <span id="unreal-song">no song picked yet</span>
+        <span id="unreal-note">Click a song in the list to use it in Unreal. It starts the next time you press Play in Unreal; a game that is already running keeps its song.</span></p>
+      <button type="button" id="unreal-use" class="primary" disabled>Use in Unreal</button>
+    </section>
     <h2 id="song-title">No song loaded</h2>
     <div class="transport">
       <button type="button" id="play" disabled>Play</button>
@@ -514,6 +536,7 @@
     currentId = id;
     loadedModified = entry.modified != null ? entry.modified : null;
     markSelected(id);
+    unrealUse.disabled = false;
     titleEl.textContent = entry.name || id;
     setStatus("Loading curves…");
     stopAudio();
@@ -674,7 +697,69 @@
     const button = target.closest(".song");
     if (!button || !button.dataset.id) return;
     selectSong(button.dataset.id).catch(function (err) { setStatus(err.message || "Could not load that song."); });
+    useInUnreal(button.dataset.id);
   });
+
+  const unrealBox = document.getElementById("unreal");
+  const unrealSong = document.getElementById("unreal-song");
+  const unrealNote = document.getElementById("unreal-note");
+  const unrealUse = document.getElementById("unreal-use");
+  const NEXT_PLAY = "It starts the next time you press Play in Unreal. A game that is already running keeps its song.";
+  let unrealToken = 0;
+
+  function showUnreal(selected, state, text) {
+    unrealBox.classList.toggle("busy", state === "busy");
+    unrealBox.classList.toggle("error", state === "error");
+    if (state === "busy") {
+      unrealSong.textContent = text;
+      unrealNote.textContent = "Making the WAV the first time can take a few seconds.";
+      return;
+    }
+    if (state === "error") {
+      unrealSong.textContent = "could not pick that song";
+      unrealNote.textContent = text;
+      return;
+    }
+    if (!selected) {
+      unrealSong.textContent = "no song picked yet";
+      unrealNote.textContent = "Click a song in the list to use it in Unreal. " + NEXT_PLAY;
+      return;
+    }
+    unrealSong.textContent = selected.song || selected.song_id || "unknown song";
+    if (!selected.audio_exists || !selected.analysis_exists) {
+      unrealBox.classList.add("error");
+      unrealNote.textContent = "A file for this song is missing (" + (!selected.audio_exists ? selected.audio : selected.analysis) + "). Click the song again to rebuild it. Until then Unreal uses its own AudioFile and AnalysisFile settings.";
+      return;
+    }
+    unrealNote.textContent = NEXT_PLAY;
+  }
+
+  async function useInUnreal(id) {
+    if (!id) return;
+    const token = ++unrealToken;
+    const entry = songs.find(function (item) { return item.id === id; });
+    showUnreal(null, "busy", "getting " + ((entry && entry.name) || id) + " ready…");
+    try {
+      const response = await fetch("/api/unreal/select", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ song_id: id })
+      });
+      const data = await response.json().catch(function () { return {}; });
+      if (token !== unrealToken) return;
+      if (!response.ok) throw new Error(data.error || "The viewer could not pick that song for Unreal.");
+      showUnreal(data.selected, "ok");
+    } catch (err) {
+      if (token !== unrealToken) return;
+      showUnreal(null, "error", err.message || String(err));
+    }
+  }
+
+  unrealUse.addEventListener("click", function () { useInUnreal(currentId); });
+
+  fetch("/api/unreal/selected", { cache: "no-store" }).then(function (r) { return r.json(); }).then(function (data) {
+    if (!unrealToken) showUnreal(data.selected, "ok");
+  }).catch(function () { /* the banner keeps its default text */ });
 
   document.getElementById("refresh").addEventListener("click", function () {
     listSignature = "";
@@ -860,6 +945,7 @@
     try {
       await refresh(false);
       await selectSong(job.song_id);
+      useInUnreal(job.song_id);
     } catch (err) {
       showError("The analysis finished, but the song could not be opened: " + (err.message || err));
       return;

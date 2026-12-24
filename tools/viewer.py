@@ -10,6 +10,12 @@ writing to ``out/``. Files picked or dropped in the browser
 are copied to ``uploads/`` first, because the browser does not reveal where
 they live on disk.
 
+Clicking a song (or "Use in Unreal") writes ``handoff/now_playing.json``
+with absolute paths to a WAV copy of the song (made with ffmpeg in
+``handoff/audio/``, because Unreal's Windows media player cannot open MP3)
+and to its analysis JSON. Unreal's BP_SongPlayer reads that note at
+BeginPlay, so the pick takes effect the next time Play starts.
+
 From the analysis folder:
 
     .venv\\Scripts\\python.exe tools\\viewer.py
@@ -46,6 +52,10 @@ ANALYZE_PY = ROOT / "analyze.py"
 _VENV_PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 ANALYZER_PYTHON = str(_VENV_PYTHON) if _VENV_PYTHON.is_file() else sys.executable
 HTML_PATH = Path(__file__).resolve().parent / "viewer.html"
+HANDOFF_DIR = ROOT / "handoff"
+HANDOFF_AUDIO_DIR = HANDOFF_DIR / "audio"
+NOW_PLAYING = HANDOFF_DIR / "now_playing.json"
+_WAV_LOCK = threading.Lock()
 
 # Same list as analyze.AUDIO_SUFFIXES; importing analyze would pull in librosa.
 ANALYZE_SUFFIXES = {".wav", ".wave", ".mp3", ".flac", ".ogg", ".aif", ".aiff", ".m4a", ".aac"}
@@ -551,6 +561,108 @@ def place_upload(temp: Path, name: str) -> Path:
     return target
 
 
+class HandoffError(Exception):
+    pass
+
+
+def ensure_wav(source: Path) -> Path:
+    """A WAV that Unreal's Windows media player can open, made with ffmpeg once and reused."""
+
+    if source.suffix.lower() in (".wav", ".wave"):
+        return source.resolve()
+    target = HANDOFF_AUDIO_DIR / f"{source.stem}.wav"
+    with _WAV_LOCK:
+        try:
+            if target.is_file() and target.stat().st_mtime >= source.stat().st_mtime:
+                return target.resolve()
+        except OSError:
+            pass
+        ffmpeg = shutil.which("ffmpeg")
+        if ffmpeg is None:
+            raise HandoffError(
+                f"FFmpeg was not found, so {source.name} cannot be turned into a WAV for Unreal. "
+                "Install it (in cmd: winget install Gyan.FFmpeg) and restart the viewer."
+            )
+        HANDOFF_AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+        temp = target.with_name(f".{target.stem}.{uuid.uuid4().hex[:8]}.part")
+        command = [ffmpeg, "-nostdin", "-y", "-v", "error", "-i", str(source), "-map", "0:a:0", "-c:a", "pcm_s16le", "-f", "wav", str(temp)]
+        log.info("Making a WAV for Unreal: %s", target.name)
+        try:
+            done = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=600,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            temp.unlink(missing_ok=True)
+            raise HandoffError(f"FFmpeg could not convert {source.name}: {exc}") from exc
+        if done.returncode != 0 or not temp.is_file():
+            temp.unlink(missing_ok=True)
+            detail = (done.stderr or "").strip().splitlines()
+            raise HandoffError(f"FFmpeg could not convert {source.name}: {detail[-1] if detail else 'no message'}")
+        os.replace(temp, target)
+    return target.resolve()
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(f".{path.name}.{uuid.uuid4().hex[:8]}.part")
+    temp.write_text(text, encoding="utf-8")
+    for attempt in range(10):
+        try:
+            os.replace(temp, path)
+            return
+        except PermissionError:
+            # Unreal may be reading the note at this instant.
+            time.sleep(0.1 * (attempt + 1))
+    temp.unlink(missing_ok=True)
+    raise HandoffError(f"Could not replace {path}. Is another program holding it open?")
+
+
+def select_for_unreal(song_id: str) -> dict:
+    """Write ``handoff/now_playing.json`` so Unreal plays this song the next time Play starts."""
+
+    json_path = resolve_song(song_id)
+    if json_path is None:
+        raise HandoffError("That song has no analysis in the out folder. Analyze it first.")
+    raw_path, duration = _peek_source(json_path)
+    source = resolve_audio(raw_path, json_path)
+    if source is None:
+        raise HandoffError(
+            f"The song file is no longer at {raw_path or '(no path saved)'}. Analyze the song again from where it is now."
+        )
+    wav = ensure_wav(source)
+    note = {
+        "id": uuid.uuid4().hex[:12],
+        "song": json_path.stem,
+        "song_id": json_path.name,
+        "audio": wav.as_posix(),
+        "analysis": json_path.resolve().as_posix(),
+        "duration_s": duration,
+        "selected_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
+    }
+    _write_atomic(NOW_PLAYING, json.dumps(note, ensure_ascii=False, indent=2) + "\n")
+    log.info("Unreal will play %s next time Play starts", json_path.stem)
+    return note
+
+
+def read_now_playing() -> dict | None:
+    try:
+        data = json.loads(NOW_PLAYING.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    for key in ("audio", "analysis"):
+        value = data.get(key)
+        data[f"{key}_exists"] = isinstance(value, str) and Path(value).is_file()
+    return data
+
+
 class ViewerHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "ConcertViewer/1.0"
@@ -588,6 +700,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 send_body=send_body,
             )
             return
+        if path == "/api/unreal/selected":
+            self._send_json({"selected": read_now_playing(), "note_path": str(NOW_PLAYING)}, send_body=send_body)
+            return
         if path == "/api/jobs/current":
             job = running_job() or latest_job()
             self._send_json({"job": job.snapshot() if job else None}, send_body=send_body)
@@ -619,6 +734,9 @@ class ViewerHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/analyze/path":
             self._analyze_path()
+            return
+        if path == "/api/unreal/select":
+            self._unreal_select()
             return
         match = re.fullmatch(r"/api/jobs/([0-9a-f]+)/cancel", path)
         if match:
@@ -679,6 +797,30 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self._send_json({"error": problem}, status=409)
             return
         self._send_json({"job": job.snapshot()}, status=202)
+
+    def _unreal_select(self) -> None:
+        body = self._read_body(64 * 1024)
+        if body is None:
+            self._reject(400, "Send the song as JSON.")
+            return
+        try:
+            data = json.loads(body.decode("utf-8") or "{}")
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self._send_json({"error": "Send the song as JSON."}, status=400)
+            return
+        song_id = data.get("song_id") if isinstance(data, dict) else None
+        if not isinstance(song_id, str) or not song_id:
+            self._send_json({"error": "Say which song to use."}, status=400)
+            return
+        try:
+            note = select_for_unreal(song_id)
+        except HandoffError as exc:
+            self._send_json({"error": str(exc)}, status=409)
+            return
+        except OSError as exc:
+            self._send_json({"error": f"Could not write {NOW_PLAYING}: {exc}"}, status=500)
+            return
+        self._send_json({"selected": read_now_playing() or note})
 
     def _analyze_upload(self, raw_name: str) -> None:
         name = safe_upload_name(unquote(raw_name))
